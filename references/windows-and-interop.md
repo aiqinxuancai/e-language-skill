@@ -23,7 +23,7 @@
 1. 读取对应窗口代码页和 XML/组件信息；AutoLinker MCP 的真实 XML 与事务编辑规则见 [autolinker-native-windows.md](autolinker-native-windows.md)，离线 e-packager 工作区的编辑边界见 [e-packager.md](e-packager.md)。
 2. 搜索控件实例名及已有事件。
 3. 查询组件所属支持库的公开接口。
-4. 使用 AutoLinker MCP 时，通过 XML 写工具或 `write_window` 修改布局、控件及事件；新增窗口或需原子同步事件源码时使用 `write_window.code_files`。不支持的版本或属性使用 IDE 设计器。离线 e-packager 工作区按其规则回包、回读和实际编译验证。
+4. 使用 AutoLinker MCP 时，通过 XML 写工具或 `write_window` 修改布局、控件及事件绑定。新建窗口使用 `write_window`，需要事件正文时在绑定成功后刷新镜像并编辑事件程序集。离线 e-packager 工作区按其规则回包、回读和实际编译验证。
 
 ## 事件绑定
 
@@ -33,7 +33,7 @@
 .子程序 _按钮1_被单击
 ```
 
-事件绑定依赖窗口元数据与处理器签名，不只是名字。处理器必须留在窗口自己的程序集，新增子程序后还需同步 XML 绑定；AutoLinker 用 `write_window` 与 `code_files` 原子完成。每条事件绑定使用独立处理器，共用逻辑提取到普通子程序。控件改名、解绑和跨程序集引用按 [窗口事务规则](autolinker-native-windows.md) 处理，避免 IDE 按旧命名重新绑定。
+事件绑定依赖窗口元数据和处理器签名。AutoLinker 的原生 `write_window` 根据 XML 绑定在所属窗口程序集生成匹配的签名。每条事件绑定使用独立处理器，共用逻辑提取到普通子程序。控件改名、解绑和后续正文编辑按 [窗口事务规则](autolinker-native-windows.md) 处理。
 
 ## DLL 声明流程
 

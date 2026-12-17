@@ -14,6 +14,7 @@
 - 窗口 XML 编辑
 - 刷新依赖与资源
 - 导出支持库接口
+- 环境与诊断
 - 一致性验证
 - 版本与自更新
 - Agent 标准工作流
@@ -24,7 +25,7 @@
 - 项目地址：[aiqinxuancai/e-packager](https://github.com/aiqinxuancai/e-packager)
 - Release 下载页：[GitHub Releases](https://github.com/aiqinxuancai/e-packager/releases)
 
-先运行 `e-packager version` 和 `e-packager --help`，已有可用工具时直接使用。`dev` 版本字符串不能证明命令能力；本文按上游 2026-10-12 的源码与文档更新，旧程序可能尚不支持 `validate --level` 等选项。缺少所需能力时明确报告版本差异，不静默跳过验证。
+先运行 `e-packager version` 和 `e-packager --help`，确认支持所需命令后使用现有工具。本文以 2026-12-17 发布的 v1.2.32 为准。`dev` 版本及旧程序以本机实际帮助为准，缺少 `validate --level`、`--no-tool-output` 等所需选项时，报告版本差异并说明尚未完成的验证。[v1.2.32 发布说明](https://github.com/aiqinxuancai/e-packager/releases/tag/v1.2.32)
 
 需要下载时，在 Release 下载页打开目标版本，下载 `e-packager-<version>-windows-win32.zip` 并解压。e-packager 是便携式命令行工具，无需安装；可直接运行解压得到的 `e-packager.exe`，或将其所在目录加入 `PATH` 后使用本文命令。不要下载 GitHub 自动生成的 `Source code` 压缩包，它不包含可直接运行的程序。
 
@@ -51,8 +52,8 @@ e-packager 可以：
 2. 将代码页、窗口定义、固定表、资源和工程元数据导出为目录。
 3. 同步导出已引用 `.ec` 模块和支持库公开接口。
 4. 把受支持的文本工作区重新打包为 `.e`。
-5. 刷新模块/支持库派生目录，并向资源表加入图片、音频或任意二进制资源。
-6. 在 Win32 版本中直接导出 x86 `.fne` 支持库的公开接口。
+5. 增删模块、支持库和资源，刷新派生目录。
+6. 导出传统 `.fne` 和 COM/OCX 包装支持库的公开接口。
 7. 比较原工程与工作区，执行往返目录一致性验证。
 8. 执行可编辑回包、静态语义和 IDE 实际编译三级验证。
 9. 在用户明确选择时执行试验性的源码直接编译。
@@ -81,6 +82,15 @@ e-packager unpack MyApp.e MyApp\ --main-only
 
 `--main-only` 不生成、更新或删除 `ecom/`、`elib/`，也不写入模块依赖的派生辅助路径。需要完整依赖上下文的 Agent 不应使用此模式。
 
+需要通过外部工具回包时，可在解包时跳过工具副本。
+
+```powershell
+e-packager unpack MyApp.e MyApp\ --no-tool-output
+e-packager MyApp.e --no-tool-output
+```
+
+默认解包会更新主工程和依赖模块下的 `tool/e-packager.exe`。`--no-tool-output` 跳过复制，已有副本保留原样。它可以与 `--main-only`、`--password` 组合使用。[解包选项与 EC 依赖变更](https://github.com/aiqinxuancai/e-packager/commit/d724e8567261a5345618219b483dd5ade716a41d)
+
 工程带打开密码时：
 
 ```powershell
@@ -88,6 +98,8 @@ e-packager unpack Protected.e Protected\ --password 111222333
 ```
 
 也可把 `.e/.ec` 拖放到 `e-packager.exe`，在源文件旁生成同名目录。自动化任务优先使用显式命令和路径。
+
+重复解包到已有目录时，工具按旧 `project/_meta.json` 清理新版工程已删掉或改名的源码和窗口文件。旧清单未登记的手工文件仍会保留，`pack` 也会发现它们。旧清单损坏或清理失败时先处理报错，回包前另外核对历史遗留文件。[旧清单清理变更](https://github.com/aiqinxuancai/e-packager/commit/6759ff784d22eddcb99decffcf6c01fadce34838)
 
 ## 文本工作区结构
 
@@ -100,14 +112,19 @@ e-packager unpack Protected.e Protected\ --password 111222333
 | `elib/` | 支持库公开接口 | 派生只读，不参与回包 |
 | `image/` | 图片及任意二进制资源，索引为 `image/list.json` | 通过 `update` 维护 |
 | `audio/` | 音频及任意二进制资源，索引为 `audio/list.json` | 通过 `update` 维护 |
-| `tool/e-packager.exe` | 随工作区携带的工具 | 可用于当前工作区回包 |
+| `text/` | 长文本常量全文，名称与文件映射见 `text/list.json` | 按索引编辑全文，保留内容中的换行 |
+| `tool/e-packager.exe` | 默认随工作区携带的工具 | 使用随工作区生成的副本或兼容该目录格式的新版 |
 | `info.json` | 来源类型、路径、时间和 MD5 等信息 | 保留 |
 | `README.md` | 自动生成的工作区及工具来源说明 | 按需阅读 |
 | `AGENTS.md` | 面向 Agent 的工作区说明 | 修改前完整阅读 |
 
-完整解包 `.e` 时，模块被导出到 `ecom/<模块名>/`，支持库接口被导出到 `elib/`。`project/.module.json` 中的 `resolvedPath` 和 `localWorkspace` 是本机派生辅助字段，不参与回包。
+完整解包 `.e` 时，模块被导出到 `ecom/<模块名>/`，支持库接口被导出到 `elib/`。`project/.module.json` 中的 `resolvedPath` 和 `localWorkspace` 是本机派生辅助字段，不参与回包。`.ec` 解包会保留内嵌匿名类、隐藏函数及其依赖声明，按原生 ID 消歧。查询模块公开接口时依照 `header/`。[解包选项与 EC 依赖变更](https://github.com/aiqinxuancai/e-packager/commit/d724e8567261a5345618219b483dd5ade716a41d)
 
 `project/_meta.json` 的 `systemInfo` 保存工程类型、编译器版本与系统保留数据。`systemInfo.compileType` 已知值为 `0`（窗口 EXE）、`1`（控制台 EXE）、`2`（DLL）、`1000`（易模块），未知整数也应保留。`projectSubsystem` 的 `windows` / `console` 仅用于 EXE；DLL、易模块及未知类型应为 `unknown`。普通源码编辑和 `update` 不改变这些属性；主动转换工程类型时才同步调整两个字段、入口代码和公开接口。旧目录可从 `.native_source.bin` 恢复信息，不要删除原生快照。
+
+当前版本默认导出格式 8，可读取旧格式工作区。使用随新目录解包生成的工具或兼容格式 8 的版本回包。源码页按 IDE 文本表示编辑，Windows 路径中的反斜杠是普通字符，多行文本的换行是值的一部分。保留工作区的格式标记、原生符号元数据及隐藏声明，使语义回包能恢复原生 ID 和声明顺序。[目录格式与原生身份变更](https://github.com/aiqinxuancai/e-packager/commit/336f46d8feafceea46df6d0ba880a1a5615a41d0) [IDE 源码表示](https://github.com/aiqinxuancai/e-packager/blob/v1.2.31/docs/ide-source-parity-2026-11-13.md)
+
+同名支持库命令可能在源码中显示为裸名称。将 `project/.call_bindings.json` 随源码版本管理，由回包按所在方法恢复调用身份。新增、复制或移动调用后，若报 `unmatched_call_binding` 或 `ambiguous_call_binding`，用 `支持库文件名::命令名 (...)` 明确目标，例如 `krnln::取运行目录 ()`。显式限定优先于原绑定。[调用身份说明](https://github.com/aiqinxuancai/e-packager/blob/v1.2.31/README.md#三步上手)
 
 ## 编辑边界
 
@@ -115,8 +132,10 @@ e-packager unpack Protected.e Protected\ --password 111222333
 - 窗口 `src/*.xml` 支持有明确元数据的事件绑定和属性编辑，见下文；未知 schema 或私有属性格式不猜测。
 - `project/` 是回包所需元数据，不删除、不重排、不凭猜测手改。
 - `ecom/`、`elib/`、`header/` 是派生参考。修改它们不会改变主工程引用的模块或支持库。
-- 新增模块、支持库和二进制资源使用 `update`，不要只复制文件或编辑派生接口。
-- 编辑声明和控制流时仍需遵循易语言文本格式规则；e-packager 不会把错误业务代码自动修正为合法易语言。
+- 模块、支持库和二进制资源的增删通过 `update` 同步声明、索引和派生目录。
+- 编辑 `src/.常量.txt` 时按值类型选择引号，短文本值槽采用 `"“文本”"` 格式，例如 `"“1.2.3”"`。回包后重新解包，核对目标常量的类型及完整值。[常量与资源](declarations-and-text-format.md#常量与资源)
+- 新增或修改方括号日期常量时，使用 v1.2.32 或后续兼容版。v1.2.32 将 `"[2026年12月17日]"` 推断为日期时间型并以 OLE DATE 写入，非法日期报 `invalid_date_constant`。v1.2.31 重建此类值时会写入文本型。[日期常量修复](https://github.com/aiqinxuancai/e-packager/commit/0e79efda1c72b747e7d296a46188723a45ca7926)
+- 长文本在常量页显示 `<文本长度: N>`。用 `text/list.json` 找到对应文本文件并编辑全文，可用 `update` 刷新长度显示。重命名时同步更新常量声明、索引的 `name` 和源码引用。普通常量按 `src/.常量.txt` 行序回包，图片与音频按各自索引的 `order` 排序。[工作区目录结构](https://github.com/aiqinxuancai/e-packager/blob/v1.2.31/README.md#-工作区目录结构)
 
 ## 回包
 
@@ -143,6 +162,8 @@ e-packager pack MyModule\ MyModule-edited.e  # 修改后交 IDE 编译为模块
 `pack` 和无参回包默认执行可编辑级别预检。可保留的表达式错误、未知调用等会输出 `source_preserved_unexamined` 警告，并作为原生未检查语句保存，不自动注释、修正或删除源码，也不回退到旧执行快照。无法安全构造的流程块、错误声明、缺失资源或无法解析的类型身份与窗口结构仍会阻止回包。
 
 加密工程解包后，默认回包结果不保留打开密码；需要继续加密时显式向 `pack` 传 `--password`。不要在日志或提交中泄露密码。
+
+v1.2.31 修复语义回包在支持库元数据发生变化时丢失 `.e` 原工程图标的问题。修改带图标的工程后，可重新解包比较 `project/.native_symbol_map.json` 的 `programHeader.icon`，或在 IDE 中核对工程图标。[工程图标修复及回归测试](https://github.com/aiqinxuancai/e-packager/commit/0afa1377a498aecc6947fe9050f0e15a2e273bbb)
 
 ## 分级验证与 IDE 编译检查
 
@@ -208,7 +229,7 @@ e-packager compile MyLib.e MyLib.dll --dll
 
 ## 窗口 XML 编辑
 
-使用 Win32 版处理经典 x86 FNE 的设计期接口，x64 版不能直接加载这些接口。先读实际 XML、绑定的窗口程序集和支持库元数据，再局部编辑。
+使用 Win32 版处理经典 x86 FNE 的设计期接口。x64 自建版使用同次构建的 `e-packager-x86.exe` 辅助进程，按上游说明放在工具同目录或保留上游双架构 `bin` 目录结构。先读实际 XML、绑定的窗口程序集和支持库元数据，再局部编辑。[窗口控件属性与工作进程](https://github.com/aiqinxuancai/e-packager/blob/v1.2.31/docs/window-events-and-properties.md)
 
 - `窗口.事件定义` 是事件签名目录，仅供查询；修改它不会改变支持库定义。控件实例下的事件节点才是绑定。
 - 在目标控件下添加事件节点，并在所属窗口程序集 TXT 中添加匹配的处理器；仅新增子程序不会自动绑定事件。
@@ -226,6 +247,8 @@ e-packager compile MyLib.e MyLib.dll --dll
 ```
 
 已识别的列表项目也可编辑结构化子节点。结构化节点优先于同名 Base64 属性；直接改 Base64 前需删除对应结构化节点。自定义属性 `UD_CUSTOMIZE` 的 Base64 仅表示原始字节，不公开私有布局，不能猜造。
+
+`扩展属性数据` 保存支持库的原始控件状态。能从可读 XML 等价重建时，解包会省略该字段。已有字段时，保留它可让属性编辑以原始状态为基础，包括支持库的私有状态。新增控件可省略该字段，由支持库默认实例结合 XML 生成。[扩展属性数据的保留规则](https://github.com/aiqinxuancai/e-packager/blob/v1.2.31/docs/window-events-and-properties.md)
 
 工具通过支持库 setter、保存、重建、getter 回读验证属性；未知、只读、非法或不能持久化的赋值会报错。仅允许交互对话框编辑的属性可能无法无头写入，此时用 IDE 设计器。修改后回包并重新拆包核对绑定/属性，再由 IDE 编译和测试实际事件行为。操作 AutoLinker 当前 IDE 内存工程时，改走 [原生窗口事务](autolinker-native-windows.md)，不要直接编辑镜像目录或用本节的离线回包覆盖当前工程。
 
@@ -263,6 +286,24 @@ e-packager update MyApp\ --add-image 启动画面=D:\res\splash.bin
 
 `--add-image` 和 `--add-audio` 都向易语言常量资源表写入数据，代码通过 `#资源名` 引用。目录用于分类，不限制文件必须是真实图片或音频；任意二进制数据均可写入。显式资源名比依赖文件 stem 更稳定。
 
+删除依赖或资源时用对应的 `--remove-*` 选项。
+
+```powershell
+e-packager update MyApp\ --remove-ecom Net.ec
+e-packager update MyApp\ --remove-elib spec
+e-packager update MyApp\ --remove-image 启动画面 --remove-audio notify
+```
+
+| 选项 | 可用选择器 |
+| --- | --- |
+| `--remove-ecom` | 模块名、文件名或依赖记录中的路径 |
+| `--remove-elib` | 库名、文件名、无扩展名的文件名或 GUID，两种架构均可用 |
+| `--remove-image`、`--remove-audio` | 常量名，可带 `#`，也可用索引的 `key` 或 `relativePath` |
+
+增删选项可重复、可组合。一次更新先删后增，可按原名替换资源。删除目标须唯一，找不到或有歧义会在写回前报错。删除资源会更新索引和工程树，并清理工作区内已无引用的资源文件。删除依赖会更新派生目录，原始模块或支持库文件保留。更新后修正源码中的旧引用，并用 `validate <目录> --level semantic` 检查。[增删命令与行为](https://github.com/aiqinxuancai/e-packager/blob/v1.2.31/README.md#刷新派生内容)
+
+也可从工作区根目录或 `tool/` 运行 `e-packager update`，增删操作还允许省略 `update`。省略目录时工具优先解析当前工作区，然后尝试自身所在工作区。相对资源文件路径始终以当前工作目录为基准。[工作区解析规则](https://github.com/aiqinxuancai/e-packager/blob/v1.2.31/README.md#刷新派生内容)
+
 ## 导出支持库接口
 
 Win32 版可加载 x86 `.fne` 并导出与 `elib/*.txt` 相同类型的公开接口：
@@ -271,11 +312,23 @@ Win32 版可加载 x86 `.fne` 并导出与 `elib/*.txt` 相同类型的公开接
 e-packager decrypt-fne MyLib.fne MyLib.txt
 ```
 
-省略输出路径时通常在同目录生成同名 `.txt`。也可把 `.fne` 拖放到 Win32 版程序。x64 版不能加载 x86 支持库，因此不提供此能力。
+省略输出路径时默认在同目录生成同名 `.txt`。也可把 `.fne` 拖放到 Win32 版程序。x64 版随附的 Win32 辅助进程可在解包中读取经典 x86 支持库的元数据。
+
+v1.2.31 可导出 COM/OCX 包装支持库 `.npk` / `.opk` 的接口，依赖易语言安装目录中的 `lib\com.run` / `lib\ocx.run`，对应 COM/OCX 组件需已注册。使用 x64 自建版时配套同版本的 `e-packager-x86.exe`。旧辅助进程会在读取包装库时报告 `property_worker_protocol_mismatch`，此时换用同次构建的程序。[包装库导出示例](https://github.com/aiqinxuancai/e-packager/blob/v1.2.31/README.md#常用选项) [辅助进程协议诊断](https://github.com/aiqinxuancai/e-packager/commit/11ed4da7e039114a4748e64ea307c308fe12f2ae)
+
+```powershell
+e-packager decrypt-fne wmp9.npk wmp9.txt --e-dir "D:\易语言"
+```
 
 新版导出还包含属性/事件的零起始索引、枚举、状态与平台、事件返回值及参数/参考传递标志；通用负索引事件仍查窗口 XML 的 `窗口.事件定义`。TXT 是定义表，不是窗口实例当前属性值，也不公开私有自定义数据布局。
 
 导出文本用于查询命令、类型和组件签名，不是支持库实现源码，也不能通过修改文本改变 `.fne`。
+
+## 环境与诊断
+
+多套易语言环境并存时，用 `--e-dir "D:\易语言"` 为解包、回包、预检或依赖更新选择安装目录。有效目录含 `lib/`、`static_lib/`、`ecom/`，普通支持库元数据从指定目录的 `lib/` 查找。省略时依次探测 `E_PACKAGER_EIDE`、注册表、工具所在目录及其直接上级。[环境选择与探测顺序](https://github.com/aiqinxuancai/e-packager/blob/v1.2.31/README.md#指定与探测易语言安装目录)
+
+诊断时查看 stderr 中提示的 `e-packager.log` 路径。日志优先写入当前工作目录，主命令开始记录时重置，需对比多次执行时及时保留日志副本。看到 `_Lib0Cmd203` 等占位名时，搜索占位名或 `support_command_unresolved`，再用 `support_library_loaded` 确认实际加载的库。窗口属性故障可查 `property_worker_request`，确认超时、协议或库加载错误。[运行日志字段](https://github.com/aiqinxuancai/e-packager/blob/v1.2.31/README.md#运行日志)
 
 ## 一致性验证
 
@@ -324,8 +377,8 @@ e-packager /update --force
 2. 完整解包；只有明确不需要依赖信息时才使用 `--main-only`。
 3. 阅读工作区 `AGENTS.md`、`info.json` 和与任务相关的 `src/`、`ecom/`、`elib/`、`header/`。
 4. 搜索后局部编辑 `src/*.txt`，窗口 XML 按支持范围处理；保留派生接口和原生快照，仅按明确需求修改工程配置。
-5. 需要依赖或资源变更时显式运行 `update`，并审查索引变化。
-6. 用 `validate --level editable` 检查回包构造，按需用 `semantic` 定位静态问题；回包到新文件，修改过的 `.ec` 工作区输出 `.e`。
+5. 需要增删依赖或资源时运行 `update` 并审查索引变化。修改长文本常量时核对 `text/list.json` 对应的全文。
+6. 用 `validate --level editable` 检查回包构造，按需用 `semantic` 定位静态问题。回包到新文件，修改过的 `.ec` 工作区输出 `.e`。修改常量后重新解包核对类型和值。
 7. 用 `validate --level compile`、`compile-check` 或 `pack --compile-check` 调用 IDE/AutoLinker 编译，再执行任务相关测试；分别报告回包、静态检查、实际编译与运行结果。
 8. 对工具本身或格式兼容性存疑时执行 `compare-bundle` / `roundtrip` / `verify-roundtrip`。
 

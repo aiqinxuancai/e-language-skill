@@ -6,7 +6,7 @@
 
 该流程会为目标 `.e` 启动独立 IDE 实例，默认隐藏窗口，调用 `compile_with_output_path`，写出结构化 JSON，然后退出该实例；不改变其他已打开 IDE 实例的当前工程。它仍依赖真实易语言 IDE 和已加载的 `AutoLinker.fne`，不是脱离 IDE 的独立编译器。
 
-即使安装了 `tools/EideCore.exe`，此 `e.exe` 无头入口仍走原 IDE 编译。EideCore 自动后端只用于相应 AI/MCP 工具编译，见 [autolinker-mcp.md](autolinker-mcp.md)。
+此 `e.exe` 入口固定使用 IDE 编译。内置 AI 和 MCP 可在设置中选择 EideCore，参见 [MCP 编译说明](autolinker-mcp.md#编译与运行验证)。
 
 ## 前提与发现
 
@@ -65,7 +65,10 @@ if (-not (Test-Path -LiteralPath $resultPath)) {
   throw "AutoLinker 未生成编译结果：$resultPath"
 }
 $compileResult = Get-Content -Raw -LiteralPath $resultPath | ConvertFrom-Json
-if ($compileExit -ne 0 -or -not $compileResult.ok) {
+if ($compileExit -ne 0 -or -not $compileResult.ok -or
+    -not $compileResult.compile_result.artifact_verified -or
+    -not (Test-Path -LiteralPath $output -PathType Leaf) -or
+    $compileResult.compile_result.output_path -ne $output) {
   throw "易语言编译失败：$($compileResult.error)"
 }
 ```
@@ -82,7 +85,7 @@ if ($compileExit -ne 0 -or -not $compileResult.ok) {
 - 默认使用 `--autolinker-target auto`，让 AutoLinker 根据工程类型解析为 `win_exe`、`win_console_exe`、`win_dll` 或 `ecom`。
 - 只有用户明确指定目标或 `auto` 无法正确解析时才手工传目标；输出扩展名应与目标匹配：EXE 用 `.exe`，DLL 用 `.dll`，模块用 `.ec`。
 - `--autolinker-static` 只用于 EXE/DLL，并且当前工程与 IDE 必须支持静态编译。模块目标不要传该参数。
-- 直接无头入口和启动器在未指定静态参数时默认非静态；不要套用 AI/MCP `compile_with_output_path` 的 EXE/DLL 默认静态规则。模块工程在无头入口中 `auto` 按原工程类型解析为 `ecom`，也不同于 MCP 的控制台测试默认值。
+- 直接无头入口和启动器在未指定静态参数时默认非静态。模块工程的 `auto` 生成 `ecom`，运行模块自测时显式选择 `win_console_exe`。
 
 ## 黑月编译
 
@@ -121,7 +124,7 @@ if ($compileExit -ne 0 -or -not $compileResult.ok) {
 3. `compile_result.artifact_verified` 为 `true`，或等价地确认 `output_file_exists` 与 `output_file_modified_after_compile` 均为 `true`。
 4. 输出文件存在，并且路径与本次请求一致。
 
-不要只搜索控制台中的“编译成功”文本，也不要因旧输出文件仍存在而判断成功。读取 `compile_result.output_window_text`、`error`、`compile_dialogs`、`ide_message_boxes` 和错误位置字段，先修复第一组根因。
+失败时读取 `compile_result.diagnostics`、`output_window_text`、`error`、`compile_dialogs` 和 `ide_message_boxes`。从 5.3.10 起，`diagnostics` 也收集原生错误管理器和对话框中的诊断，控制台会补充打印输出窗口中未出现的错误。`location_verified=false` 时以消息定位根因。 [IDE 编译反馈](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/docs/ide-compile-feedback.md)
 
 常见退出码：
 
@@ -145,4 +148,4 @@ AutoLinkerTest.exe headless-compile <e.exe> <input.e> <output> [--target auto|wi
 
 仓库发布流程的 AutoLinker 主 ZIP 打包 `AutoLinker.fne`，EideCore 作为独立资产发布，不保证包含 `AutoLinkerTest.exe`；启动器通常来自匹配版本源码的 `bin/fne_release` 或自行构建。需要早期弹窗处理或同工程并发协调时优先使用启动器。启动器会把捕获到的启动/IDE 弹窗附加到结果 JSON；直接调用不提供同样的早期弹窗捕获与排队。
 
-维护依据：AutoLinker `src/HeadlessCompileRunner.cpp`、`AutoLinkerTest/AutoLinkerTest.cpp`、`docs/blackmoon-compile-verification.md` 和 `.github/workflows/msbuild.yml`（2026-11-08 本地源码）。
+维护依据见 [AutoLinker 5.5.4 无头编译入口](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/src/HeadlessCompileRunner.cpp)、[启动器](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/AutoLinkerTest/AutoLinkerTest.cpp) 和 [发布流程](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/.github/workflows/msbuild.yml)。

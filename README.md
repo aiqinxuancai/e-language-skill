@@ -8,7 +8,7 @@
 
 ## 覆盖的工作模式
 
-- **AutoLinker MCP**：连接到已打开的易语言 IDE，通过 MCP 工具读写「当前 IDE 内存工程」，并支持外部 `.e/.ec` 参考解包。
+- **AutoLinker MCP**：连接到已打开的易语言 IDE，读写当前工程的源码、原生窗口和资源，按需编译或保存。支持外部 `.e/.ec` 参考解包。
 - **AutoLinker 项目配置编译**：在 IDE 中为同一工程维护多个输出目标、静态编译及 PowerShell 前后置动作。
 - **AutoLinker 内置功能**：AI 对话、图片/计划/目标模式、AI SKILL、工程规范和编译相关设置。
 - **e-packager**：用第三方工具把二进制 `.e/.ec` 解包为可读文本工作区，编辑后回包，支持窗口事件/属性编辑、分级验证及 IDE 编译检查；直接编译为试验性功能，仅按明确需求使用。
@@ -42,17 +42,18 @@ npx skills add aiqinxuancai/e-language-skill
 | --- | --- |
 | `SKILL.md` | 技能入口：核心原则、工作流选择、程序入口、修改前检查、强制规则、验证条件 |
 | `references/language-basics.md` | 类型、字面量、表达式、调用、数组、控制流、子程序语义、程序入口（`_启动子程序` / `_启动窗口`） |
-| `references/declarations-and-text-format.md` | 程序集/子程序/变量/参数/常量/DLL/自定义类型的固定字段格式 |
+| [声明与文本格式](references/declarations-and-text-format.md) | 固定声明字段、整数与文本常量的值槽、DLL 和自定义类型 |
 | `references/patterns.md` | 可复用的正确示例与常见反例 |
 | `references/project-model.md` | 工程、易模块（`.ec`）、支持库（`.fne`）、入口与输出类型、页面与名称解析 |
 | `references/windows-and-interop.md` | 窗口/组件事件、Win32/DLL、分层透明窗口、GDI/GDI+ 画板、类方法回调与资源生命周期 |
 | `references/embedded-machine-code.md` | `置入代码`、x86 机器码、栈帧/ABI、动态回调跳板、可执行内存与反汇编验证 |
 | `references/engineering-and-debugging.md` | 需求分析、编译错误分类、运行期排错、审查、测试、语言迁移 |
-| `references/autolinker-mcp.md` | AutoLinker MCP 工作流：多实例路由、刷新镜像、外部参考解包、真实页读取、CAS 写入和编译 |
-| `references/autolinker-features.md` | AutoLinker 内置 AI、AI SKILL、工程规范、链接器/EC 设置和运行目录 |
+| [AutoLinker MCP](references/autolinker-mcp.md) | 多实例路由、访问权限、真实页读取、CAS 写入、工程保存和编译 |
+| [AutoLinker 原生窗口](references/autolinker-native-windows.md) | 窗口 XML、控件层级、事件绑定、处理器正文和事务验证 |
+| [AutoLinker 功能与设置](references/autolinker-features.md) | 内置 AI、模型配置、AI SKILL、工程规范和 IDE 设置 |
 | `references/autolinker-project-build.md` | AutoLinker 项目级编译配置：设置页、`*.autolinker.json`、变量和按配置编译 |
 | `references/autolinker-headless-compile.md` | AutoLinker 无头命令行编译磁盘 `.e`：参数、结果文件、并发、成功判定和控制台 EXE 验证 |
-| `references/e-packager.md` | e-packager 解包/回包/窗口 XML/依赖资源更新/分级验证/编译检查/试验性直接编译 |
+| [e-packager 工具链](references/e-packager.md) | 解包回包、依赖与资源增删、窗口 XML、分级验证和编译 |
 | `references/blackmoon.md` | 黑月编译与黑月界面类：AI 快速路由、程序入口（`_启动子程序`）、RC 资源、原生窗口、Masonry 约束布局、DLL、排错 |
 
 ## 要求与边界

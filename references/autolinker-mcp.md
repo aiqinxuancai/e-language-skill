@@ -5,13 +5,15 @@
 - 项目与下载
 - 能力边界
 - 服务与会话
-- 强制操作顺序
+- 操作顺序
 - 探索源码
 - 编辑源码
 - 固定表与只读路径
 - 图片与声音资源
+- 保存工程
 - 编译与运行验证
 - 常见失败处理
+- 本地命令与无头编译
 
 ## 项目与下载
 
@@ -24,7 +26,7 @@
 
 当前源码支持普通程序集/类、固定表、原生窗口 XML 及本地图片/声音资源的读写。先查看连接实例的 `tools/list`，不要固定工具数量或用旧 README 的“窗口只读”描述判断能力。
 
-涉及新建窗口、控件增删改、布局或事件绑定时，阅读 [autolinker-native-windows.md](autolinker-native-windows.md)。已有 XML 可用文本写工具，新建窗口和原子更新事件源码用 `write_window`；单独新增事件子程序不等于完成绑定。窗口整体删除、窗口本身改名和更换已有绑定的程序集尚未开放。
+已有窗口可用 XML 写工具修改，新建窗口用 `write_window`。默认原生后端根据 XML 事件绑定生成处理器签名，再到窗口程序集 TXT 编辑正文。完整流程见 [原生窗口与事件编辑](autolinker-native-windows.md)。
 
 只有用户明确要求解析、查看、参考或复刻磁盘上的其它 `.e/.ec` 文件时，才调用 `e_packager`。
 它会把文件解包到当前镜像的 `unimported_code/<文件名>/`，该目录只读；用
@@ -37,15 +39,21 @@ AutoLinker 在易语言 IDE 中启动本地 Streamable HTTP MCP 服务，外部�
 `http://127.0.0.1:19207/mcp`；`19208` 及以上是实例后端端口，不要直接连接。它操作当前 IDE
 内存工程，而不是直接解析磁盘 `.e` 文件。
 
-这里的限制只针对 MCP 源码读写工具。需要从终端或 Agent 命令执行工具编译磁盘上的其他 `.e` 文件时，使用独立的 [AutoLinker 无头命令行编译](autolinker-headless-compile.md) 工作流；它会为目标文件启动新的 IDE 实例，不需要把该文件先切换为当前 MCP 工程。
+从终端编译磁盘上的其他 `.e` 文件，可为目标文件启动独立 IDE 实例。操作见 [AutoLinker 无头命令行编译](autolinker-headless-compile.md)。
 
-每个外部 MCP 会话在首次源码读写前必须成功调用 `refresh_workspace_mirror`。镜像由 e-packager 从 IDE 当前状态构建，包含未保存修改。`initialize` 会返回 `autolinkerState.source_state`、`source_open` 和 `source_file_path`；状态为 `no_source_open` 时，先让用户打开 `.e/.ec`，不要调用工程读写工具。
+在“工具菜单 → AutoLinker 设置 → MCP → 本地服务”设置访问权限。默认“允许变更”开放公开写入、保存、编译和外部源码解包工具。“只读”保留查询、源码读取、差异预览和临时镜像刷新，调用受限工具会返回 `mcp_read_only`。权限由当前 Windows 用户的各 IDE 实例共享，变更后重新获取 `tools/list`。内置 AI 的权限模式在对话页单独配置。[上游本地 MCP 配置](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/CONFIG.md#-外部-agent-mcp-配置)
+
+`initialize` 返回 `autolinkerState`，包含 `access_mode`、`source_state`、`source_open` 和 `source_file_path`。直接调用 HTTP 接口时，在后续 POST 和 DELETE 请求中原样带回响应头 `Mcp-Session-Id`。调用工程工具前若状态为 `no_source_open`，先让用户打开工程。`search_web`、`fetch_url` 和 `extract_web_document` 可在没有打开工程时调用，按 `tools/list` 核对参数。
+
+外部会话首次访问镜像或读写 TXT 前须成功调用 `refresh_workspace_mirror`。镜像由 e-packager 从 IDE 当前状态构建，包含未保存修改。常规探索可用默认 `mode=auto`，需要完整重建模块和支持库信息时传 `mode=full`。默认原生后端直接读写窗口 XML，保存和编译也可直接调用，各自以当前 IDE 工程为准。
 
 同时运行多个 IDE 时，先调用无参数 `list_instances`，再把返回的 `instance_id` 传给
 `select_instance`。选择仅对当前 MCP 会话生效，实例退出后不会自动切换到其它工程；切换实例后
-必须重新调用 `refresh_workspace_mirror`，不能复用旧镜像、分页代次或哈希。
+先确认新实例的工程路径，再从新实例取实时哈希。访问新实例的镜像或 TXT 前须重新调用 `refresh_workspace_mirror`。
 
-## 强制操作顺序
+## 操作顺序
+
+常见的 TXT 编辑流程如下。
 
 ```text
 initialize
@@ -58,14 +66,14 @@ refresh_workspace_mirror
         ↓
 list_files / search_code / read_files / read_code_item
         ↓
-read_real_file（已有 TXT / XML 的写前基线）
+read_real_file（已有 TXT 页的写前基线）
         ↓
-diff_file（TXT 预览）或 edit_file / multi_edit_file / write_file / write_window
+按需 diff_file 预览，再 edit_file / multi_edit_file / write_file
         ↓
-compile_with_output_path（实现任务或用户要求验证时）
+按任务调用 compile_with_output_path 验证，用户要求保存时调用 save_project
 ```
 
-单实例时可直接调用 `get_current_eide_info`。无论是否切换实例，都先确认当前 `source_file_path`，再刷新镜像。`write_window.code_files` 的基线是专门例外：使用刷新后 `read_file` 的镜像哈希，详见窗口参考。
+单实例时可直接调用 `get_current_eide_info`。已有原生窗口的 XML 使用 `read_real_file` 返回的实时哈希。显式启用旧研究后端时，`write_window.code_files` 使用刷新后 `read_file` 返回的镜像哈希，详见 [窗口参考](autolinker-native-windows.md)。
 
 ## 探索源码
 
@@ -80,20 +88,22 @@ compile_with_output_path（实现任务或用户要求验证时）
 
 ## 编辑源码
 
-单独编辑已有 TXT 或 XML 前，必须对同一个 `file_path` 调用 `read_real_file`，使用返回的完整真实内容和 `code_hash` 作为基线；分页时取得所有必要内容，不能把局部视图当完整页覆盖。窗口事务内的 `code_files` 按窗口参考取镜像基线。
+编辑已有 TXT 或 XML 前，对同一个 `file_path` 调用 `read_real_file`。返回的 `content` 是本次可见的带行号内容，`code_hash` 代表整页。需要续读时将 `next_offset` 传回 `offset`，读到 `has_more=false`。整页覆盖前取完分页并去掉行号与制表符显示前缀。[真实页读取参数](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/skills/autolinker-usage/references/mcp-api.md#read_real_file)
 
 - `edit_file`：单处精确替换。
 - `multi_edit_file`：同一文件多个原子替换。
 - `write_file`：大块修改或完整页面覆盖；`full_code` 必须基于完整真实页。
 - `diff_file`：预览 TXT 页结构化差异，不写回；不要假定支持 XML。
-- `restore_file_snapshot`：恢复 TXT 页快照，先取得当前真实页哈希；不用于 XML。
+- `restore_file_snapshot` 恢复 TXT 页快照。可恢复最近一次写入前的快照，也可传写工具返回的 `snapshot_id` 选定快照。恢复前先取得当前真实页哈希，工具会保留恢复前的页快照。
 - `add_new_file`：新建普通程序集或类；新建窗口用 `write_window`。
-- `write_window`：创建或替换窗口 XML，可通过 `code_files` 在同一事务更新事件源码。
+- `write_window` 创建或替换窗口 XML。原生后端拒绝非空 `code_files`，提交事件绑定后刷新镜像并编辑生成的 TXT 正文。
 - `delete_file`：删除普通程序集/类及其全部成员和子程序。先 `read_real_file`，传 `file_path` 与 `expected_base_hash`；不支持窗口绑定程序集、XML、固定表或导入模块，也不自动修复其他页引用或保存工程。成功检查 `deleted=true`、`verified=true` 和 `workspace_mirror_refreshed=true`；若已删除但刷新失败，只刷新镜像，不重复删除。
 
 外部调用 `edit_file`、`multi_edit_file`、`write_file`、`diff_file` 时必须传 `expected_base_hash`；恢复时传 `expected_current_hash`。哈希冲突表示 IDE 内容已变化，应重新读取真实页并重新生成修改，不能绕过 CAS。
 
-写工具返回 `ok=true` 且 `verified=true` 后，不要为了确认而再次读取或重复写入。需要验证时直接编译；只有失败后才重新读取定位。
+常规写入确认 `ok=true` 和 `verified=true` 后，按任务继续编译或运行验证。返回 `no_changes=true` 时，本次没有提交变化。
+
+改动带点号的版本号等文本常量时，用 `read_real_file` 读取 `src/.常量.txt`，在 `content` 中核对目标声明的完整值和文本类型。固定表成功写入后可在同一已刷新会话直接读真实页。格式见 [声明与文本源码格式](declarations-and-text-format.md#常量与资源)。[上游常量回读修复与验证](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/docs/issue-26-const-page-write-verification.md)
 
 ## 固定表与只读路径
 
@@ -111,11 +121,17 @@ compile_with_output_path（实现任务或用户要求验证时）
 
 资源增删成功会使镜像失效，继续读源码前调用 `refresh_workspace_mirror`。工具修改 IDE 内存，不自动保存 `.e`。需要更换资源时先检查引用和重名；没有原子替换接口，不把删除后新增当作单次安全覆盖。
 
+## 保存工程
+
+AutoLinker 从 5.5.3 起提供 `save_project`。仅在用户要求保存时调用，参数为 `{}`。先确认当前实例和原工程路径，并查看 `tools/list`。该工具在本地 MCP“允许变更”下可用，直接将 IDE 内的全部改动（含用户手动编辑）保存到原有 `.e`，无需刷新镜像。首次保存新工程或另存到其他路径时，使用 IDE 的“另存为”。
+
+保存成功时 `ok`、`saved`、`verified` 均为 `true`，并返回 `source_path` 和以字节计的 `file_size`。若遇到 `save_unverified`、`saved_file_unverified` 或 `source_changed`，先核对当前实例和磁盘文件，再决定是否重试。原文件只读时返回 `source_read_only`。[5.5.3 发布说明](https://github.com/aiqinxuancai/AutoLinker/releases/tag/5.5.3) · [上游保存实现](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/src/EideProjectSave.cpp)
+
 ## 编译与运行验证
 
 先用 `get_current_eide_info` 确认项目类型、IDE 实例、运行状态和可用编译器。编译前 IDE 应为空闲，运行或断点暂停时先按任务需要结束调试。
 
-- 普通易语言编译：`compiler` 省略或为 `eide`，完全省略 `blackmoon_mode`。`target` 为 `auto|win_exe|win_console_exe|win_dll|ecom`；EXE/DLL 默认静态编译，动态编译显式传 `static_compile=false`。模块工程的 `auto` 生成控制台测试程序；发布 `.ec` 用 `target=ecom`，静态参数省略或为 `false`。
+- 普通易语言编译可省略 `compiler` 或传 `eide`，省略 `blackmoon_mode`。`target` 为 `auto|win_exe|win_console_exe|win_dll|ecom`。EXE/DLL 默认静态编译，动态编译显式传 `static_compile=false`。模块工程的 `auto` 解析为 `ecom`，该目标省略 `static_compile` 或传 `false`。生成模块的控制台测试程序时显式传 `target=win_console_exe`。
 - 黑月编译：必须显式 `compiler=blackmoon`，完全省略 `static_compile`（传 `false` 也冲突），`blackmoon_mode=asm|cxx|vcxx`（默认 `vcxx`）。只接受 EXE/DLL 工程，`target` 为 `auto` 或工程实际类型；需已加载 `BlackMoon.fne` 且相应配置可用。单独传 `blackmoon_mode` 不会切换编译器；冲突时按返回的 `error` / `hint` 修正。成功还要求临时配置恢复成功。
 
 例如普通控制台测试调用：
@@ -124,13 +140,15 @@ compile_with_output_path（实现任务或用户要求验证时）
 {"compiler":"eide","target":"win_console_exe","static_compile":true,"output_path":"D:/work/build/test.exe"}
 ```
 
-### EideCore 自动后端
+### IDE 与 EideCore 后端
 
-将匹配版本的独立控制台 `EideCore.exe` 放在 `<易语言主程序目录>/tools/`，普通/静态 EXE/DLL 的 AI/MCP 工具编译自动返回 `backend=eidecore`，调用参数不变；不需要旁置 `EideCore.dll`。未安装核心、黑月、`target=ecom` 和直接 `e.exe` 无头编译仍使用原流程。已进入核心分支后遇到版本或编译错误会报错，不静默回退 IDE。
+“AutoLinker 设置 → AI 其他设置 → 常规与搜索 → 编译方式”默认使用进程内 IDE 编译。选中“EideCore 独立编译”且已安装 `<易语言主程序目录>/tools/EideCore.exe` 时，AI/MCP 的普通或静态 EXE/DLL 编译及 `target=ecom` 模块发布使用独立核心，返回 `backend=eidecore`。EideCore 发布模块时，工程发布密码和静态编译均不受支持。缺少核心、黑月编译和 `e.exe` 无头编译沿用 IDE 流程。核心已经开始执行后，版本或编译错误会直接返回。[上游 EideCore 编译说明](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/docs/eidecore-tool-compile.md)
 
-核心分支编译当前 IDE 内存快照（含未保存修改），要求工程已具有 `.e` 路径；首次未保存的工程须先保存。临时源码放在原源文件目录以保留相对依赖语义，不用磁盘旧源码替代。成功核对响应、PE 目标和 SHA-256 后才发布产物，失败保留旧产物。
+核心分支编译当前 IDE 内存快照，包含未保存修改，要求工程已有 `.e` 路径。临时源码位于原源文件目录，保留相对依赖路径的解析基准。核心核对响应、产物格式（x86 PE 或 EC）和 SHA-256 后发布产物，失败保留旧产物。
 
-检查 `ok`、`output_belongs_to_current_compile`、后端诊断与产物验证，不能只看 `output_file_exists`。`diagnostics[].code/raw_code` 是原生数字错误码；`line_basis=native_page_text_1based` 的行号对应返回的 `source_text`，不直接当解包 TXT 的行号。`request_validation` 错配时先检查请求归属，保留 `backend_result`，不要将别次响应映射成当前源码错误。
+检查 `ok`、`artifact_verified` 和后端诊断。EideCore 另用 `output_belongs_to_current_compile` 验证响应归属，`diagnostics[].code/raw_code` 保留原生数字错误码，`line_basis=native_page_text_1based` 的行号对应返回的 `source_text`。`request_validation` 错配时先检查请求归属及 `backend_result`。
+
+IDE 后端将输出窗口、原生错误管理器和编译弹窗的诊断合并到 `diagnostics[]`，数字错误码在 `error_code`。优先使用 `location_verified=true` 的源码位置，空位置时按完整错误正文检查依赖或链接器。跨实例网关转发编译时最多等待响应 630 秒。收到 `tool_response_timeout` 或 `tool_response_unavailable` 时，结果未知，先检查所选 IDE 和产物再决定下一步。[IDE 编译反馈](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/docs/ide-compile-feedback.md) · [MCP 编译协议](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/skills/autolinker-usage/references/mcp-api.md#compile_with_output_path)
 
 ### 运行验证
 
@@ -143,7 +161,7 @@ compile_with_output_path（实现任务或用户要求验证时）
 ## 常见失败处理
 
 - `workspace_refresh_required`：调用 `refresh_workspace_mirror` 后重试原读取。
-- `expected_base_hash` 缺失：单独 TXT/XML 写入先 `read_real_file`；仅 `write_window.code_files` 使用刷新后镜像 `read_file` 的哈希。
+- `expected_base_hash` 缺失时，已有 TXT/XML 先用 `read_real_file` 取实时哈希。新建窗口传空串，旧研究后端的 `write_window.code_files` 按窗口参考取镜像基线。
 - 哈希冲突：真实页已变化，重新读取并重新应用修改。
 - 精确文本未匹配：核对真实页返回内容、换行、引号和 IDE 等价改写；改用更小替换或基于完整页的写入。
 - 结构校验失败：修正声明字段、参数/局部变量顺序或控制流闭合，不能关闭校验蒙混写入。
@@ -154,12 +172,8 @@ compile_with_output_path（实现任务或用户要求验证时）
 
 ## 本地命令与无头编译
 
-AutoLinker 内置 AI 可使用 `exec_command` / `write_stdin` 执行经用户确认的本地非交互式命令，
-但这两个工具不是外部 MCP 的源码工具，也不能替代本参考列出的读取、编辑和编译接口。
-它们不提供 TTY/ConPTY，只接受管道式输出，非空输入只支持 `Ctrl-C`。外部 Agent 需要编译磁盘
-上的其它 `.e` 时，应按 [autolinker-headless-compile.md](autolinker-headless-compile.md)
-使用专用参数；不要把外部 MCP 会话的 `compile_with_output_path` 当作磁盘文件编译器。
+AutoLinker 内置 AI 的 `exec_command` / `write_stdin` 遵循对话权限模式。支持 ConPTY 的 Windows 环境默认请求伪终端，可传 `tty=false` 使用管道。这两个工具仅向内置 AI 开放。外部 Agent 可用自己的终端编译磁盘上的其他 `.e`，见 [无头命令行编译](autolinker-headless-compile.md)。[上游终端实现](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/src/ExecCommandSessionManager.cpp)
 
 ## 维护依据
 
-2026-11-08 对照 AutoLinker 的 `src/AIChatPublicToolCatalog.inc`、`src/AIChatToolRegistry.cpp`、`docs/program-unit-deletion.md`、`docs/binary-resource-tools.md`、`docs/eidecore-tool-compile.md` 和 `docs/compile-execution-state-verification.md` 更新。工具存在性与参数以连接实例为准；仓库源码支持不代表所有已发布安装都已更新。
+2026-12-17 对照 AutoLinker 5.5.4。工具和参数以所连接实例的 `tools/list` 为准。[5.5.4 发布说明](https://github.com/aiqinxuancai/AutoLinker/releases/tag/5.5.4) · [公开工具 Schema](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/src/AIChatPublicToolCatalog.inc) · [工具访问权限](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/src/AIChatToolRegistry.cpp)

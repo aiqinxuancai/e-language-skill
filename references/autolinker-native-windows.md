@@ -1,60 +1,46 @@
 # AutoLinker 原生窗口与事件编辑
 
-本参考用于通过 MCP 修改当前 IDE 内存中的 `.e` 工程。先按 [autolinker-mcp.md](autolinker-mcp.md) 选择实例并刷新镜像；不要直接编辑镜像目录或回包覆盖正在打开的磁盘工程。
+本参考用于通过 MCP 修改 IDE 中已打开的 `.e` 工程。按 [MCP 工作流](autolinker-mcp.md) 确认实例和工程路径，等待 IDE 空闲。AutoLinker 5.5.4 默认使用 `native_binary` 后端，直接读取和修改 IDE 窗口模型。原生 XML 操作可直接调用，TXT 编辑和镜像搜索仍需先刷新镜像。
 
-调用前需工程具有 `.e` 路径、IDE 处于空闲状态，并已安装可用的 e-packager；`.ec` 工程不支持此窗口入口。`window_tools_require_idle_ide_main_thread` 或 `unsupported_ide_restore_abi` 应按状态/兼容性处理，不能绕过检查。
+原生操作要求经过验证的易语言 5.6+ x86 ABI。`window_tools_require_idle_ide_main_thread` 表示需等待 IDE 空闲，`window_tools_require_e_project` 表示需打开有 `.e` 路径的源码工程。遇到 `unsupported_ide_restore_abi` 时使用受支持的 IDE 或设计器。离线 `.e` 的窗口 XML 编辑使用 [e-packager](e-packager.md#窗口-xml-编辑)。
 
-## 能力与版本
+## 读取和提交
 
-支持新建窗口，增删改窗口内的控件和菜单，调整属性、顺序、层级及事件绑定。已有 `src/*.xml` 可经 `write_file`、`edit_file`、`multi_edit_file` 修改；新建窗口或同时修改事件源码时使用 `write_window`。`add_new_file` 仍只创建普通程序集或类。
+1. 已有窗口先调用 `read_real_file` 读取 `src/窗口名.xml`，取全分页，去掉工具显示的行号，保留 XML 和 `code_hash`。控件及事件名称以真实 XML、`窗口.事件定义` 和当前支持库公开接口为准。
+2. 新建窗口、替换整页 XML 或调整绑定用 `write_window`。已有窗口也可用 `edit_file`、`multi_edit_file`、`write_file`，共用同一原生事务；`write_file.full_code` 填完整非空 XML。
+3. 已有窗口的 `expected_base_hash` 使用真实 XML 哈希；新窗口传空字符串，`file_path` 的文件名须与 XML 窗口名一致。省略 `assembly_name` 时新窗口使用默认的 `窗口程序集_窗口名`。
+4. 新事件的处理器用 `所属程序集::_控件名_事件名`，由 IDE 生成签名和绑定。修改正文时，XML 提交成功后调用 `refresh_workspace_mirror`，用 `read_real_file` 获取事件程序集 TXT 及新哈希，再单独编辑。默认后端拒绝非空 `code_files`。
 
-窗口整体删除、窗口本身改名、切换已有绑定的所属程序集尚未开放。依赖窗口不可写。XML 不支持 `restore_file_snapshot`，撤回成功提交的修改需用保留的旧 XML 和相关源码重新提交。
-
-以连接实例的实际工具和 ABI 检查结果为准。2026-11-08 的源码和兼容报告覆盖 5.6、5.71、5.95 及已测试的 5.95 补丁映像；5.0 不支持。这不是所有 5.6 以上版本或第三方控件的兼容保证。工具描述中的“Currently requires e5.95”仍是旧文字，不应据此覆盖当前实现和验证结果；旧安装缺少工具或 ABI 不受支持时，改用 IDE 设计器。
-
-## 基线与提交
-
-1. 读取真实 XML：`read_real_file(file_path="src/窗口名.xml")`，保留完整内容和 `code_hash`。控件标签、属性及事件签名从真实 XML、`窗口.事件定义` 和当前支持库公开接口确认，不凭示例猜测。
-2. 只改 XML 时使用现有文本写工具；完整 XML 作为 `write_file.full_code`，并传真实 XML 的 `expected_base_hash`。新增窗口、事件处理器或需要同步引用时用 `write_window`。
-3. `write_window.code_files` 有独立基线规则：已有程序集先刷新镜像，用 `read_file` 取得完整页和 `code_hash`；新程序集传空哈希。不要把单独 TXT 写工具的真实页哈希与这里的镜像哈希混用。普通 TXT 写入仍按 `read_real_file` 流程。
-4. 已有窗口的 `expected_base_hash` 来自真实 XML；新窗口传空字符串，文件名必须匹配 XML 的窗口名称。`assembly_name` 可省略以创建默认程序集，也可为尚未绑定的窗口指定程序集，不能更换已有绑定。
-5. `code_files` 最多 16 个，只允许当前工程程序集 TXT；每项必须有 `file_path`、完整 `full_code`、`expected_base_hash`。窗口 XML 与这些源码在同一事务内提交。
-
-以下是 `write_window` 新建窗口并绑定按钮事件的参数示例；用于已有工程前仍须确认名称无冲突和当前库的真实事件签名：
+新建窗口并绑定按钮事件的 `write_window` 参数示例，实际调用前确认当前库的事件名和工程中的名称冲突。
 
 ```json
 {
   "file_path": "src/示例窗口.xml",
-  "full_xml": "<窗口 名称=\"示例窗口\" 标题=\"示例\" 宽度=\"400\" 高度=\"300\"><按钮 名称=\"确定按钮\" 标题=\"确定\" 左边=\"20\" 顶边=\"20\" 宽度=\"80\" 高度=\"30\"><按钮.事件 名称=\"被单击\" 处理器=\"窗口程序集_示例窗口::确定处理\"/></按钮></窗口>",
-  "expected_base_hash": "",
-  "assembly_name": "窗口程序集_示例窗口",
-  "code_files": [
-    {
-      "file_path": "src/窗口程序集_示例窗口.txt",
-      "full_code": ".版本 2\n.程序集 窗口程序集_示例窗口\n.子程序 确定处理\n示例窗口.标题 ＝ “已单击”\n",
-      "expected_base_hash": ""
-    }
-  ]
+  "full_xml": "<窗口 名称=\"示例窗口\" 标题=\"示例\" 宽度=\"400\" 高度=\"300\"><按钮 名称=\"确定按钮\" 标题=\"确定\" 左边=\"20\" 顶边=\"20\" 宽度=\"80\" 高度=\"30\"><按钮.事件 名称=\"被单击\" 处理器=\"窗口程序集_示例窗口::_确定按钮_被单击\"/></按钮></窗口>",
+  "expected_base_hash": ""
 }
 ```
 
+当前支持窗口、控件、菜单、属性、层级及事件绑定。窗口整体删除、窗口改名和切换已有绑定的所属程序集不受支持。`add_new_file` 用于普通程序集或类，`restore_file_snapshot` 用于 TXT 页。
+
 ## 控件与事件规则
 
-- 处理器必须属于窗口自己的程序集，返回类型、参数顺序和参考标志须匹配真实事件定义。`窗口.事件定义` 是查询目录，改写它不会改变 FNE 的事件签名。菜单事件使用 `<菜单.事件 名称="单击" 处理器="程序集::子程序"/>`。
-- 每条绑定使用独立处理器；多个控件不能共用同一事件处理器，否则返回 `window_event_handler_cannot_be_shared`。把共用业务逻辑提取到普通子程序，再由各个处理器调用。
-- 只新增事件子程序不等于绑定事件，必须同步 XML。IDE 会把处理器规范化为 `_控件名_事件名`，以最终返回和刷新后的源码为准。
-- 显式解绑时工具会把保留的旧处理器改为 `已解绑_…`，并调整可确认的同程序集直接调用和取地址，结果见 `detached_event_handlers`。同名变量、成员访问或跨程序集引用不能可靠推断时，用 `code_files` 显式同步改名和引用；不要靠删除 XML 后保留自动绑定名称来解绑。
-- 列表项目重排/删除后，将 `索引` 更新为从 0 开始的连续值，或全部省略以采用 XML 顺序。这是 XML 集合位置，不是易语言数组下标。
-- 保留不涉及的原始扩展属性与资源；第三方 FNE 的交互式私有属性未必能通过此接口持久化，失败时按诊断处理或使用设计器。
+- 已有控件和菜单保留 `原生ID`、`扩展属性数据` 和无关节点。新节点省略 `原生ID`，扩展数据由支持库初始化。修改已公开的属性时，已有节点上省略的属性通常保留原值。`备注`、`标记`、`禁止`、`锁定`、`可视`、`停留顺序` 省略时恢复默认值，清空文本属性应显式写空串。
+- 窗口直属控件从前景到背景排列，前面的控件可遮住靠后的重叠控件。底板标签排在其覆盖的文字和图块之后。列表索引从 0 开始，省略时使用 XML 顺序。选择夹的标题数必须与 `.子夹` 节点数一致。
+- `窗口.事件定义` 是只读签名目录。每条绑定使用所属窗口程序集内独立的处理器，共用的业务逻辑放入普通子程序。菜单用 `菜单.事件`，工具会把镜像中的 `单击` 或 `被单击` 规范化为支持库事件 `被选择`。新处理器的实际签名见 `generated_event_handlers`。
+- 删除控件时移除对应节点及子树，解绑时只移除对应 `.事件` 节点。原生事务保留原处理器正文、方法 ID 和二进制引用，改名结果见 `event_handler_changes`。
 
-## 事务结果与失败处理
+## 事务验证
 
-窗口写入会捕获包含未保存修改的完整内存工程，用已安装的 e-packager 解包/回包，再通过原生恢复 ABI 载入并核对整个工程。安装了 EideCore 时额外进行加载验证；`source_validation.performed=false` 表示跳过该项，加载验证不等于源码编译。
+`transaction_status=committed` 时检查 `ok=true`、`verified=true`、最终 `code_hash`、`source_path_preserved=true` 和 `project_saved=false`。结果中的 `verification_scope=native_model_readback` 表示结构、属性和事件绑定已经读回校验。需要验证视觉和业务行为时，编译并运行检查。成功提交对应一次 IDE 原生撤销操作，随后读取 TXT 或搜索源码前按 `workspace_mirror_invalidated` 刷新镜像。用户要求保存 `.e` 时走 [工程保存](autolinker-mcp.md#保存工程) 流程。
 
-成功应有 `ok=true`、`verified=true`、最终 `code_hash`、`source_path_preserved=true` 和 `project_saved=false`。这表示内存工程已修改，没有保存原 `.e`。事务可能重置撤销、光标和断点；源码空行/缩进等规范化列在 `source_format_normalized` 中。不要在成功后重复写入；继续编译并验证真实布局和事件行为。
+| `transaction_status` | 处理方式 |
+| --- | --- |
+| `no_changes` | 检查请求中的业务改动是否已经存在 |
+| `not_committed` | 根据 `error_code`、`failure_stage` 和 `hint` 修正请求或环境 |
+| `rolled_back` | 核对 `rolled_back` 和诊断，按最新真实页重建请求 |
+| `recovery_required` | 先只读核对当前工程和 `safety_snapshot`，再决定如何恢复 |
 
-后台处理期间有其他工程修改会拒绝提交，应重新刷新并取基线。加载后验证失败通常会回滚，但必须检查实际 `rolled_back`、`rollback_skipped` 和 `safety_snapshot`；`window_project_changed_after_reload` 表示其他修改使旧快照不能安全覆盖当前工程。不要宣称所有失败都已回滚，不要盲目重试。失败中的 `candidate_code_hash` 不是当前真实页哈希。
+网络超时或响应丢失后先读取真实工程确认事务结局。下一次写入使用当前真实页哈希。诊断中的 `candidate_code_hash` 只标识候选内容。
 
-## 维护依据
-
-本参考依据 AutoLinker 仓库的 `src/AIChatPublicToolCatalog.inc`、`src/EideWindowTools.cpp`、`docs/native-window-editing.md` 与 `docs/test-results/restore-abi-compatibility-20261108/README.md`。更新时同时核对工具 schema、运行实现和回归范围，不只照抄 README。
+历史工程若显式配置 `AUTOLINKER_WINDOW_BACKEND=packager_research`，使用上游文档的回包对照流程及其镜像哈希规则。默认原生操作无需安装 e-packager 或 EideCore。 [AutoLinker 5.5.4 原生窗口说明](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/docs/native-window-editing.md) · [MCP 参数和事务结果](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/skills/autolinker-usage/references/mcp-api.md#write_window)
