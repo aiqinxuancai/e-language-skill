@@ -43,4 +43,4 @@
 
 网络超时或响应丢失后先读取真实工程确认事务结局。下一次写入使用当前真实页哈希。诊断中的 `candidate_code_hash` 只标识候选内容。
 
-历史工程若显式配置 `AUTOLINKER_WINDOW_BACKEND=packager_research`，使用上游文档的回包对照流程及其镜像哈希规则。默认原生操作无需安装 e-packager 或 EideCore。 [AutoLinker 5.5.4 原生窗口说明](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/docs/native-window-editing.md) · [MCP 参数和事务结果](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/skills/autolinker-usage/references/mcp-api.md#write_window)
+历史工程若显式配置 `AUTOLINKER_WINDOW_BACKEND=packager_research`，使用上游文档的回包对照流程及其镜像哈希规则。默认原生操作无需安装 e-packager 或 EideCore。[MCP 参数和事务结果](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/skills/autolinker-usage/references/mcp-api.md#write_window)

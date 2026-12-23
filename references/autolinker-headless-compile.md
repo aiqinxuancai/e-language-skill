@@ -124,7 +124,7 @@ if ($compileExit -ne 0 -or -not $compileResult.ok -or
 3. `compile_result.artifact_verified` 为 `true`，或等价地确认 `output_file_exists` 与 `output_file_modified_after_compile` 均为 `true`。
 4. 输出文件存在，并且路径与本次请求一致。
 
-失败时读取 `compile_result.diagnostics`、`output_window_text`、`error`、`compile_dialogs` 和 `ide_message_boxes`。从 5.3.10 起，`diagnostics` 也收集原生错误管理器和对话框中的诊断，控制台会补充打印输出窗口中未出现的错误。`location_verified=false` 时以消息定位根因。 [IDE 编译反馈](https://github.com/aiqinxuancai/AutoLinker/blob/5.5.4/docs/ide-compile-feedback.md)
+失败时读取 `compile_result.diagnostics`、`output_window_text`、`error`、`compile_dialogs` 和 `ide_message_boxes`。从 5.3.10 起，`diagnostics` 也收集原生错误管理器和对话框中的诊断，控制台会补充打印输出窗口中未出现的错误。`location_verified=false` 时以消息定位根因。
 
 常见退出码：
 

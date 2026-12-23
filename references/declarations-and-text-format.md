@@ -172,8 +172,8 @@ DLL 命令下的 `.参数` 仍是 4 个槽位、3 个结构逗号，但规范导
 
 - 图片、声音、长文本和任意二进制资源也可能作为资源常量存在。
 - e-packager 通常在 `image/list.json`、`audio/list.json` 等索引中管理二进制资源；使用其 `update --add-image/--add-audio` 流程，不要只复制文件而遗漏索引。
-- AutoLinker 的固定常量表可能包含无法可靠覆盖的长文本/二进制内容。除非明确需要并确认工具支持，优先避免整体重写常量表。
-- AutoLinker 本地图片/声音字节集通过 `list_resources` / `add_resource` / `delete_resource` 管理，以 `#名称` 引用；不要通过重写常量表或直接复制镜像文件替代资源工具，参数与刷新规则见 [autolinker-mcp.md](autolinker-mcp.md)。
+- 长文本常量在常量页只显示 `<文本长度: N>` 占位符。通过 AutoLinker 编辑常量页时原样保留这些行，优先局部修改普通常量，避免整体重写。离线工作区中的长文本正文在 `text/` 下编辑，见 [e-packager.md](e-packager.md#编辑边界)。
+- AutoLinker 的图片、声音和长文本常量通过 `list_resources` / `add_resource` / `delete_resource` 管理，以 `#名称` 引用；不要通过重写常量表或直接复制镜像文件替代资源工具，参数、版本要求与刷新规则见 [autolinker-mcp.md](autolinker-mcp.md#图片声音与长文本常量)。
 
 ## 格式保护规则
 

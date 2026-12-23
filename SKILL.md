@@ -21,7 +21,7 @@ description: Comprehensive Easy Language (EPL/易语言) project development gui
 
 必须完整阅读 [autolinker-mcp.md](references/autolinker-mcp.md)，并按其刷新、探索、真实页读取、CAS 写入和编译流程操作。
 
-涉及原生窗口、控件布局或事件绑定时，再阅读 [autolinker-native-windows.md](references/autolinker-native-windows.md)。`write_window` 提交窗口 XML 和事件绑定，处理器正文在刷新镜像后单独编辑。图片和声音使用 MCP 资源工具。按 MCP 参考选择编译后端，并在用户要求保存时用 `save_project` 将当前工程写入磁盘。
+涉及原生窗口、控件布局或事件绑定时，再阅读 [autolinker-native-windows.md](references/autolinker-native-windows.md)。`write_window` 提交窗口 XML 和事件绑定，处理器正文在刷新镜像后单独编辑。图片、声音和长文本常量的增删使用 MCP 资源工具。按 MCP 参考选择编译后端，并在用户要求保存时用 `save_project` 将当前工程写入磁盘。
 
 ### 使用 AutoLinker 内置功能和设置
 
